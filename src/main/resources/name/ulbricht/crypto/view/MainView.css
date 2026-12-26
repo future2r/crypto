@@ -1,0 +1,128 @@
+.root {
+    -crypto-good-color: #2e7d32;
+    -crypto-bad-color: #c62828;
+}
+
+.content {
+    -fx-spacing: 0.8em;
+    -fx-padding: 0.8em;
+}
+
+.data {
+    -fx-spacing: 0.35em;
+}
+
+.section-title {
+    -fx-font-weight: bold;
+}
+
+.line {
+    -fx-spacing: 0.8em;
+    -fx-alignment: center-left;
+}
+
+.tab-scroll-pane {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.tab-scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.columns {
+    -fx-spacing: 1.4em;
+    -fx-padding: 0.8em 0 0 0;
+}
+
+.settings {
+    -fx-spacing: 0.8em;
+    -fx-min-width: 29em;
+    -fx-max-width: 29em;
+}
+
+.field {
+    -fx-spacing: 0.25em;
+}
+
+/* a plain line with an arrow instead of a box */
+.details > .title {
+    -fx-background-color: transparent;
+    -fx-padding: 0.2em 0 0.2em 0;
+}
+
+.details > .title > .text {
+    -fx-font-weight: bold;
+}
+
+.details > .content {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.fields {
+    -fx-hgap: 0.8em;
+    -fx-vgap: 0.4em;
+    -fx-padding: 0.3em 0 0 0;
+}
+
+/* as high as the text field, so that nothing moves when it appears */
+.password-line {
+    -fx-min-height: 2.2em;
+}
+
+.results {
+    -fx-spacing: 0.8em;
+}
+
+.hash {
+    -fx-spacing: 0.6em;
+    -fx-padding: 0.8em 0 0 0;
+}
+
+.data-label,
+.data-area {
+    -fx-font-family: "monospace";
+}
+
+.hint-label:good,
+.outcome-label:good {
+    -fx-text-fill: -crypto-good-color;
+}
+
+.hint-label:bad,
+.outcome-label:bad {
+    -fx-text-fill: -crypto-bad-color;
+}
+
+.outcome-label {
+    -fx-font-weight: bold;
+}
+
+.about-content {
+    -fx-spacing: 1em;
+}
+
+.about-header {
+    -fx-spacing: 1.2em;
+}
+
+.about-title {
+    -fx-spacing: 0.3em;
+}
+
+.about-name {
+    -fx-font-size: 1.5em;
+    -fx-font-weight: bold;
+}
+
+.about-description {
+    -fx-pref-width: 22em;
+}
+
+.about-details {
+    -fx-hgap: 1.2em;
+    -fx-vgap: 0.3em;
+}

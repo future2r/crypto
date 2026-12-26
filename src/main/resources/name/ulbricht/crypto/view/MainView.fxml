@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
+<?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.TitledPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane fx:id="rootPane" stylesheets="@MainView.css" xmlns="http://javafx.com/javafx/27"
+    xmlns:fx="http://javafx.com/fxml/1" fx:controller="name.ulbricht.crypto.view.MainViewController">
+
+    <top>
+        <MenuBar>
+            <Menu text="%menu.file">
+                <MenuItem text="%menu.file.exit" onAction="#handleExit" />
+            </Menu>
+            <Menu text="%menu.help">
+                <MenuItem text="%menu.help.about" accelerator="F1" onAction="#handleAbout" />
+            </Menu>
+        </MenuBar>
+    </top>
+
+    <center>
+        <VBox styleClass="content">
+
+            <VBox styleClass="data">
+                <HBox styleClass="line">
+                    <Label text="%text.title" styleClass="section-title" labelFor="$textArea" />
+                    <Label fx:id="plainSizeLabel" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label text="%format.title" labelFor="$formatBox" />
+                    <ComboBox fx:id="formatBox" />
+                </HBox>
+                <TextArea fx:id="textArea" wrapText="true" prefRowCount="2" minHeight="-Infinity"
+                    promptText="%text.prompt" />
+            </VBox>
+
+            <TabPane fx:id="tabPane" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+
+                <Tab text="%encryption.title">
+                    <!-- a minimum height of -Infinity is the preferred one: small windows scroll, large ones show more data -->
+                    <ScrollPane fitToWidth="true" fitToHeight="true" styleClass="tab-scroll-pane">
+                        <HBox styleClass="columns" minHeight="-Infinity">
+
+                            <VBox styleClass="settings">
+                                <VBox styleClass="field">
+                                    <Label text="%encryption.algorithm" labelFor="$algorithmBox" />
+                                    <ComboBox fx:id="algorithmBox" maxWidth="Infinity" visibleRowCount="16" />
+                                    <Label fx:id="securityLabel" styleClass="hint-label" />
+                                </VBox>
+                                <VBox styleClass="field">
+                                    <Label text="%encryption.password" labelFor="$passwordField" />
+                                    <TextField fx:id="passwordField" />
+                                </VBox>
+                                <CheckBox fx:id="compressBox" text="%compression.title" />
+                                <TitledPane fx:id="detailsPane" text="%details.title" animated="false"
+                                    styleClass="details">
+                                    <GridPane styleClass="fields">
+                                        <columnConstraints>
+                                            <ColumnConstraints minWidth="-Infinity" />
+                                            <ColumnConstraints hgrow="ALWAYS" />
+                                        </columnConstraints>
+                                        <Label text="%encryption.mode" labelFor="$modeBox" GridPane.rowIndex="0" />
+                                        <ComboBox fx:id="modeBox" maxWidth="Infinity" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="0" />
+                                        <Label text="%encryption.padding" labelFor="$paddingBox" GridPane.rowIndex="1" />
+                                        <ComboBox fx:id="paddingBox" maxWidth="Infinity" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="1" />
+                                        <Label text="%encryption.keySize" labelFor="$keySizeBox" GridPane.rowIndex="2" />
+                                        <ComboBox fx:id="keySizeBox" maxWidth="Infinity" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="2" />
+                                        <Label text="%encryption.keyDerivation" labelFor="$keyDerivationBox" GridPane.rowIndex="3" />
+                                        <ComboBox fx:id="keyDerivationBox" maxWidth="Infinity" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="3" />
+                                        <Label text="%encryption.iterations" labelFor="$iterationsBox" GridPane.rowIndex="4" />
+                                        <ComboBox fx:id="iterationsBox" maxWidth="Infinity" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="4" />
+                                        <Label fx:id="keyTimeLabel" GridPane.columnIndex="1" GridPane.rowIndex="5" />
+                                        <Label text="%compression.level" labelFor="$levelSlider"
+                                            GridPane.rowIndex="6" />
+                                        <HBox fx:id="levelPane" styleClass="line" GridPane.columnIndex="1"
+                                            GridPane.rowIndex="6">
+                                            <Slider fx:id="levelSlider" min="1" max="9" majorTickUnit="1"
+                                                minorTickCount="0" snapToTicks="true" blockIncrement="1"
+                                                HBox.hgrow="ALWAYS" />
+                                            <Label fx:id="levelLabel" minWidth="-Infinity" />
+                                        </HBox>
+                                        <VBox GridPane.columnSpan="2" GridPane.rowIndex="7">
+                                            <HBox styleClass="line">
+                                                <Label text="%encryption.salt" />
+                                                <Region HBox.hgrow="ALWAYS" />
+                                                <Button fx:id="saltButton" text="%encryption.newSalt"
+                                                    onAction="#handleRenewSalt" />
+                                            </HBox>
+                                            <Label fx:id="saltLabel" styleClass="data-label" />
+                                        </VBox>
+                                        <VBox GridPane.columnSpan="2" GridPane.rowIndex="8">
+                                            <HBox styleClass="line">
+                                                <Label text="%encryption.iv" />
+                                                <Region HBox.hgrow="ALWAYS" />
+                                                <CheckBox fx:id="freshIvBox" text="%encryption.freshIv" />
+                                            </HBox>
+                                            <Label fx:id="ivLabel" styleClass="data-label" />
+                                        </VBox>
+                                    </GridPane>
+                                </TitledPane>
+                                <Label fx:id="summaryLabel" wrapText="true" minHeight="-Infinity" />
+                            </VBox>
+
+                            <VBox styleClass="results" HBox.hgrow="ALWAYS">
+                                <VBox styleClass="data" VBox.vgrow="ALWAYS">
+                                    <HBox styleClass="line">
+                                        <Label text="%compression.result" styleClass="section-title"
+                                            labelFor="$compressedArea" />
+                                        <Label fx:id="compressedSizeLabel" />
+                                    </HBox>
+                                    <TextArea fx:id="compressedArea" editable="false" wrapText="true"
+                                        prefRowCount="3" styleClass="data-area" VBox.vgrow="ALWAYS" />
+                                </VBox>
+                                <VBox styleClass="data" VBox.vgrow="ALWAYS">
+                                    <HBox styleClass="line">
+                                        <Label text="%encryption.result" styleClass="section-title"
+                                            labelFor="$encryptedArea" />
+                                        <Label fx:id="encryptedSizeLabel" />
+                                    </HBox>
+                                    <TextArea fx:id="encryptedArea" editable="false" wrapText="true"
+                                        prefRowCount="3" styleClass="data-area" VBox.vgrow="ALWAYS" />
+                                </VBox>
+                                <VBox styleClass="data" VBox.vgrow="ALWAYS">
+                                    <HBox styleClass="line">
+                                        <Label text="%decryption.result" styleClass="section-title"
+                                            labelFor="$decryptedArea" minWidth="-Infinity" />
+                                        <Label fx:id="outcomeLabel" styleClass="outcome-label" />
+                                    </HBox>
+                                    <TextArea fx:id="decryptedArea" editable="false" wrapText="true"
+                                        prefRowCount="3" VBox.vgrow="ALWAYS" />
+                                    <HBox styleClass="line, password-line">
+                                        <TextField fx:id="decryptionPasswordField" promptText="%decryption.password"
+                                            accessibleText="%decryption.password" HBox.hgrow="ALWAYS" />
+                                        <Hyperlink fx:id="passwordLink" minWidth="-Infinity"
+                                            onAction="#handlePasswordLink" />
+                                    </HBox>
+                                </VBox>
+                            </VBox>
+
+                        </HBox>
+                    </ScrollPane>
+                </Tab>
+
+                <Tab text="%hash.title">
+                    <VBox styleClass="hash">
+                        <HBox styleClass="line">
+                            <Label text="%hash.algorithm" labelFor="$hashBox" />
+                            <ComboBox fx:id="hashBox" prefWidth="160" visibleRowCount="16" />
+                            <Label fx:id="hashHintLabel" styleClass="hint-label" />
+                        </HBox>
+                        <TextArea fx:id="hashArea" editable="false" wrapText="true" prefRowCount="4"
+                            styleClass="data-area" />
+                    </VBox>
+                </Tab>
+
+            </TabPane>
+        </VBox>
+    </center>
+
+</BorderPane>
