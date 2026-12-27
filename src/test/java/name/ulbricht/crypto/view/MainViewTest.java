@@ -64,68 +64,80 @@ class MainViewTest {
     @Test
     void typedTextIsEncryptedAndDecrypted() throws Exception {
         final var window = Window.open();
-        window.change(() -> window.<TextArea>control("textArea").setText("Hello"));
-        assertEquals("5 bytes", window.<Label>control("plainSizeLabel").getText());
+        window.enterText("Hello");
+        assertEquals("5 bytes", window.labelText("plainSizeLabel"));
         // 13 bytes compressed and 16 bytes for the tag
-        assertEquals("29 bytes, 580%", window.<Label>control("encryptedSizeLabel").getText());
-        assertEquals("Hello", window.<TextArea>control("decryptedArea").getText());
-        assertEquals("The original text", window.<Label>control("outcomeLabel").getText());
+        assertEquals("29 bytes, 580%", window.labelText("encryptedSizeLabel"));
+        assertEquals("Hello", window.areaText("decryptedArea"));
+        assertEquals("The original text", window.labelText("outcomeLabel"));
+    }
 
+    @Test
+    void theCompressionCanBeSkipped() throws Exception {
+        final var window = Window.open();
+        window.enterText("Hello");
         window.change(() -> window.<CheckBox>control("compressBox").setSelected(false));
-        assertEquals("skipped", window.<Label>control("compressedSizeLabel").getText());
-        assertEquals("", window.<TextArea>control("compressedArea").getText());
-        assertEquals("21 bytes, 420%", window.<Label>control("encryptedSizeLabel").getText());
+        assertEquals("skipped", window.labelText("compressedSizeLabel"));
+        assertEquals("", window.areaText("compressedArea"));
+        assertEquals("21 bytes, 420%", window.labelText("encryptedSizeLabel"));
     }
 
     @Test
     void theCompressedDataIsShownCompletely() throws Exception {
         final var window = Window.open();
         final var text = "The quick brown fox jumps over the lazy dog. 0123456789 ".repeat(3);
-        window.change(() -> window.<TextArea>control("textArea").setText(text));
+        window.enterText(text);
         final var compressed = window.viewModel().resultProperty().get().compressed();
         assertTrue(compressed.length > 64);
-        assertEquals(DataFormat.HEX.format(compressed), window.<TextArea>control("compressedArea").getText());
-        window.change(() -> window.<ComboBox<DataFormat>>control("formatBox").setValue(DataFormat.BASE64));
-        assertEquals(DataFormat.BASE64.format(compressed), window.<TextArea>control("compressedArea").getText());
+        assertEquals(DataFormat.HEX.format(compressed), window.areaText("compressedArea"));
+        window.choose("formatBox", DataFormat.BASE64);
+        assertEquals(DataFormat.BASE64.format(compressed), window.areaText("compressedArea"));
+    }
 
-        // nothing to compare the size with
+    @Test
+    void theSizesOfAnEmptyTextAreNotRelative() throws Exception {
+        final var window = Window.open();
         window.change(() -> window.<TextArea>control("textArea").clear());
-        assertEquals("0 bytes", window.<Label>control("plainSizeLabel").getText());
-        assertEquals("8 bytes", window.<Label>control("compressedSizeLabel").getText());
+        assertEquals("0 bytes", window.labelText("plainSizeLabel"));
+        assertEquals("8 bytes", window.labelText("compressedSizeLabel"));
     }
 
     @Test
     void boxesOfferWhatTheAlgorithmHas() throws Exception {
         final var window = Window.open();
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("ChaCha20-Poly1305"));
+        window.choose("algorithmBox", "ChaCha20-Poly1305");
         assertTrue(window.<ComboBox<String>>control("modeBox").isDisabled());
         assertEquals("", window.<ComboBox<String>>control("modeBox").getValue());
 
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("AES"));
-        window.change(() -> window.<ComboBox<String>>control("modeBox").setValue("CTR"));
+        window.choose("algorithmBox", "AES");
+        window.choose("modeBox", "CTR");
         assertEquals("NoPadding", window.<ComboBox<String>>control("paddingBox").getValue());
         assertEquals("AES/CTR/NoPadding", window.viewModel().methodProperty().get().transformation());
+    }
 
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("PBEWithMD5AndDES"));
+    @Test
+    void aPasswordBasedAlgorithmNeedsNoKeyDerivation() throws Exception {
+        final var window = Window.open();
+        window.choose("algorithmBox", "PBEWithMD5AndDES");
         assertTrue(window.<ComboBox<String>>control("keyDerivationBox").isDisabled());
-        assertTrue(window.<Label>control("securityLabel").getText().startsWith("Insecure"));
-        assertEquals("The original text", window.<Label>control("outcomeLabel").getText());
+        assertTrue(window.labelText("securityLabel").startsWith("Insecure"));
+        assertEquals("The original text", window.labelText("outcomeLabel"));
     }
 
     @Test
     void theKeySizeIsShownInBitsOfTheAlgorithm() throws Exception {
         final var window = Window.open();
         onFxThread(window::render);
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("DES"));
-        assertEquals("56 bits", window.<ComboBox<Integer>>control("keySizeBox").getButtonCell().getText());
+        window.choose("algorithmBox", "DES");
+        assertEquals("56 bits", window.shownChoice("keySizeBox"));
 
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("AES"));
-        assertEquals("256 bits", window.<ComboBox<Integer>>control("keySizeBox").getButtonCell().getText());
-        window.change(() -> window.<ComboBox<Integer>>control("keySizeBox").setValue(24));
-        assertEquals("192 bits", window.<ComboBox<Integer>>control("keySizeBox").getButtonCell().getText());
+        window.choose("algorithmBox", "AES");
+        assertEquals("256 bits", window.shownChoice("keySizeBox"));
+        window.choose("keySizeBox", 24);
+        assertEquals("192 bits", window.shownChoice("keySizeBox"));
         // the same 24 bytes, but with parity bits
-        window.change(() -> window.<ComboBox<String>>control("algorithmBox").setValue("DESede"));
-        assertEquals("168 bits", window.<ComboBox<Integer>>control("keySizeBox").getButtonCell().getText());
+        window.choose("algorithmBox", "DESede");
+        assertEquals("168 bits", window.shownChoice("keySizeBox"));
     }
 
     @Test
@@ -154,11 +166,11 @@ class MainViewTest {
         window.change(() -> window.<Hyperlink>control("passwordLink").fire());
         assertTrue(field.isVisible());
         window.change(() -> field.setText("wrong"));
-        assertEquals("Decryption refused: wrong password", window.<Label>control("outcomeLabel").getText());
+        assertEquals("Decryption refused: wrong password", window.labelText("outcomeLabel"));
 
         window.change(() -> window.<Hyperlink>control("passwordLink").fire());
         assertFalse(field.isVisible());
-        assertEquals("The original text", window.<Label>control("outcomeLabel").getText());
+        assertEquals("The original text", window.labelText("outcomeLabel"));
     }
 
     @Test
@@ -174,24 +186,24 @@ class MainViewTest {
             window.<Hyperlink>control("passwordLink").fire();
             window.<TextField>control("decryptionPasswordField").setText("wrong");
         });
-        assertEquals("Decryption refused: wrong password", window.<Label>control("outcomeLabel").getText());
-        assertEquals("", window.<TextArea>control("decryptedArea").getText());
+        assertEquals("Decryption refused: wrong password", window.labelText("outcomeLabel"));
+        assertEquals("", window.areaText("decryptedArea"));
 
         window.change(() -> window.<TextField>control("passwordField").clear());
-        assertEquals("Enter a password", window.<Label>control("outcomeLabel").getText());
-        assertEquals("", window.<TextArea>control("encryptedArea").getText());
+        assertEquals("Enter a password", window.labelText("outcomeLabel"));
+        assertEquals("", window.areaText("encryptedArea"));
     }
 
     @Test
     void theFormatAppliesToCiphertextAndHash() throws Exception {
         final var window = Window.open();
-        window.change(() -> window.<TextArea>control("textArea").setText("abc"));
-        assertTrue(window.<TextArea>control("hashArea").getText().startsWith("ba 78 16 bf"));
-        window.change(() -> window.<ComboBox<DataFormat>>control("formatBox").setValue(DataFormat.BASE64));
-        assertTrue(window.<TextArea>control("hashArea").getText().startsWith("ungWv48Bz+pB"));
-        assertFalse(window.<TextArea>control("encryptedArea").getText().contains(" "));
-        window.change(() -> window.<ComboBox<String>>control("hashBox").setValue("MD5"));
-        assertTrue(window.<Label>control("hashHintLabel").getText().startsWith("Broken"));
+        window.enterText("abc");
+        assertTrue(window.areaText("hashArea").startsWith("ba 78 16 bf"));
+        window.choose("formatBox", DataFormat.BASE64);
+        assertTrue(window.areaText("hashArea").startsWith("ungWv48Bz+pB"));
+        assertFalse(window.areaText("encryptedArea").contains(" "));
+        window.choose("hashBox", "MD5");
+        assertTrue(window.labelText("hashHintLabel").startsWith("Broken"));
     }
 
     /// Renders the window in English, also for the picture in `README.md`:
@@ -217,7 +229,7 @@ class MainViewTest {
                 window.<CheckBox>control("compressBox").setSelected(false);
                 window.<Hyperlink>control("passwordLink").fire();
             });
-            window.change(() -> window.<ComboBox<String>>control("modeBox").setValue("CTR"));
+            window.choose("modeBox", "CTR");
             window.change(() -> window.<TextField>control("decryptionPasswordField").setText("falsch"));
             write(onFxThread(window::render), Path.of(System.getProperty("screenshot.german")));
         } finally {
@@ -298,6 +310,27 @@ class MainViewTest {
                 assertTrue(System.nanoTime() < deadline, "no result in time");
                 Thread.sleep(5);
             }
+        }
+
+        void enterText(final String text) throws Exception {
+            change(() -> this.<TextArea>control("textArea").setText(text));
+        }
+
+        <T> void choose(final String boxId, final T value) throws Exception {
+            change(() -> this.<ComboBox<T>>control(boxId).setValue(value));
+        }
+
+        /// Returns how a combo box describes its value.
+        String shownChoice(final String boxId) {
+            return this.<ComboBox<?>>control(boxId).getButtonCell().getText();
+        }
+
+        String labelText(final String id) {
+            return this.<Label>control(id).getText();
+        }
+
+        String areaText(final String id) {
+            return this.<TextArea>control(id).getText();
         }
 
         @SuppressWarnings("unchecked")

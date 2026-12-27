@@ -28,6 +28,9 @@ public final class Pipeline {
     private record TimedKey(SecretKey key, Duration time) {
     }
 
+    private record Decryption(Outcome outcome, String text) {
+    }
+
     private final Map<KeyId, TimedKey> keys = new LinkedHashMap<>();
 
     /// Creates a pipeline without any keys.
@@ -49,21 +52,25 @@ public final class Pipeline {
         final var encrypted = cipher(request, key.key()).encrypt(compressed);
         final var time = request.method().isPasswordBased() ? Duration.ofNanos(System.nanoTime() - start) : key.time();
 
+        final var decryption = decrypt(request, encrypted, plain);
+        return new Result(request, plain, compressed, encrypted, time, decryption.outcome(), decryption.text());
+    }
+
+    private Decryption decrypt(final Request request, final byte[] encrypted, final byte[] plain) {
         final byte[] decrypted;
         try {
             decrypted = cipher(request, keyFor(request, request.decryptionPassword()).key()).decrypt(encrypted);
         } catch (GeneralSecurityException _) {
-            return new Result(request, plain, compressed, encrypted, time, Outcome.REJECTED, "");
+            return new Decryption(Outcome.REJECTED, "");
         }
         final byte[] result;
         try {
             result = request.isCompressed() ? Deflate.decompress(decrypted) : decrypted;
         } catch (DataFormatException _) {
-            return new Result(request, plain, compressed, encrypted, time, Outcome.NOT_DECOMPRESSIBLE, "");
+            return new Decryption(Outcome.NOT_DECOMPRESSIBLE, "");
         }
         final var outcome = Arrays.equals(plain, result) ? Outcome.ORIGINAL : Outcome.WRONG_TEXT;
-        return new Result(request, plain, compressed, encrypted, time, outcome,
-                new String(result, StandardCharsets.UTF_8));
+        return new Decryption(outcome, new String(result, StandardCharsets.UTF_8));
     }
 
     private static TextCipher cipher(final Request request, final SecretKey key) {

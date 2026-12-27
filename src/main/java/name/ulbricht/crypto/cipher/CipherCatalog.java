@@ -46,7 +46,20 @@ public final class CipherCatalog {
     /// Spelling of the paddings, which the providers write in capitals.
     private static final List<String> PADDINGS = List.of("NoPadding", "PKCS5Padding", "ISO10126Padding");
 
+    /// A combination that may work.
     private record Candidate(String algorithm, String mode, String padding) {
+
+        String transformation() {
+            return this.mode.isEmpty() ? this.algorithm : this.algorithm + "/" + this.mode + "/" + this.padding;
+        }
+
+        CipherMethod withKeys(final List<Integer> keySizes, final int ivLength) {
+            return new CipherMethod(this.algorithm, this.mode, this.padding, keySizes, ivLength, 0);
+        }
+
+        CipherMethod withSalt(final int saltLength, final int ivLength) {
+            return new CipherMethod(this.algorithm, this.mode, this.padding, List.of(), ivLength, saltLength);
+        }
     }
 
     private CipherCatalog() {
@@ -78,24 +91,32 @@ public final class CipherCatalog {
         final var algorithms = services.stream().map(Provider.Service::getAlgorithm).collect(Collectors.toSet());
         final var candidates = new LinkedHashSet<Candidate>();
         for (final var service : services) {
-            final var parts = service.getAlgorithm().split("/");
-            // AES_128 and the like are AES with a fixed key size
-            final var family = parts[0].replaceFirst("_\\d+$", "");
-            if (!family.equals(parts[0]) && algorithms.contains(family)) {
-                continue;
-            }
-            if (parts.length == 3) {
-                candidates.add(new Candidate(parts[0], parts[1], parts[2]));
-            } else if (CipherMethod.isPasswordBasedName(service.getAlgorithm())
-                    || service.getAttribute("SupportedModes") == null) {
-                // such a name may contain a slash, as in PBEWithHmacSHA512/256AndAES_128
-                candidates.add(new Candidate(service.getAlgorithm(), "", ""));
-            } else {
-                candidates.addAll(combinations(service));
+            if (!hasFixedKeySize(service.getAlgorithm(), algorithms)) {
+                candidates.addAll(candidatesOf(service));
             }
         }
         candidates.removeIf(candidate -> IGNORED_MODES.matcher(candidate.mode()).matches());
         return candidates;
+    }
+
+    /// Returns whether a name is that of another algorithm with a fixed key size, as `AES_128` is for `AES`.
+    private static boolean hasFixedKeySize(final String name, final Set<String> algorithms) {
+        final var algorithm = name.split("/")[0];
+        final var family = algorithm.replaceFirst("_\\d+$", "");
+        return !family.equals(algorithm) && algorithms.contains(family);
+    }
+
+    private static List<Candidate> candidatesOf(final Provider.Service service) {
+        final var name = service.getAlgorithm();
+        final var parts = name.split("/");
+        if (parts.length == 3) {
+            return List.of(new Candidate(parts[0], parts[1], parts[2]));
+        }
+        if (CipherMethod.isPasswordBasedName(name) || service.getAttribute("SupportedModes") == null) {
+            // such a name may contain a slash, as in PBEWithHmacSHA512/256AndAES_128
+            return List.of(new Candidate(name, "", ""));
+        }
+        return combinations(service);
     }
 
     private static List<Candidate> combinations(final Provider.Service service) {
@@ -127,9 +148,7 @@ public final class CipherCatalog {
             try {
                 final var cipher = initialize(candidate, key, null);
                 final var length = cipher.getIV() == null ? 0 : cipher.getIV().length;
-                final var method = new CipherMethod(candidate.algorithm(), candidate.mode(), candidate.padding(),
-                        List.of(keySize), length, 0);
-                if (worksWithSamples(method, key)) {
+                if (worksWithSamples(candidate.withKeys(List.of(keySize), length), key)) {
                     keySizes.add(keySize);
                     ivLength = length;
                 }
@@ -137,23 +156,16 @@ public final class CipherCatalog {
                 // not a key of this algorithm, or a combination that does not exist
             }
         }
-        return keySizes.isEmpty() ? Optional.empty()
-                : Optional.of(new CipherMethod(candidate.algorithm(), candidate.mode(), candidate.padding(), keySizes,
-                        ivLength, 0));
+        return keySizes.isEmpty() ? Optional.empty() : Optional.of(candidate.withKeys(keySizes, ivLength));
     }
 
     private static Optional<CipherMethod> probeWithPassword(final Candidate candidate) {
         for (final var saltLength : SALT_LENGTHS) {
             try {
-                final var unknownIv = new CipherMethod(candidate.algorithm(), candidate.mode(), candidate.padding(),
-                        List.of(), 0, saltLength);
+                final var unknownIv = candidate.withSalt(saltLength, 0);
                 final var key = KeyDerivation.derive(unknownIv, 0, "", "password", new byte[0], 1);
                 final var cipher = initialize(candidate, key, new PBEParameterSpec(new byte[saltLength], 1));
-                final var parameters = cipher.getParameters().getParameterSpec(PBEParameterSpec.class);
-                final var ivLength = parameters.getParameterSpec() instanceof final IvParameterSpec iv
-                        ? iv.getIV().length : 0;
-                final var method = new CipherMethod(candidate.algorithm(), candidate.mode(), candidate.padding(),
-                        List.of(), ivLength, saltLength);
+                final var method = candidate.withSalt(saltLength, passwordBasedIvLength(cipher));
                 if (worksWithSamples(method, key)) {
                     return Optional.of(method);
                 }
@@ -164,11 +176,14 @@ public final class CipherCatalog {
         return Optional.empty();
     }
 
+    private static int passwordBasedIvLength(final Cipher cipher) throws GeneralSecurityException {
+        final var parameters = cipher.getParameters().getParameterSpec(PBEParameterSpec.class);
+        return parameters.getParameterSpec() instanceof final IvParameterSpec iv ? iv.getIV().length : 0;
+    }
+
     private static Cipher initialize(final Candidate candidate, final SecretKey key, final PBEParameterSpec parameters)
             throws GeneralSecurityException {
-        final var name = candidate.mode().isEmpty() ? candidate.algorithm()
-                : candidate.algorithm() + "/" + candidate.mode() + "/" + candidate.padding();
-        final var cipher = Cipher.getInstance(name);
+        final var cipher = Cipher.getInstance(candidate.transformation());
         cipher.init(Cipher.ENCRYPT_MODE, key, parameters);
         return cipher;
     }

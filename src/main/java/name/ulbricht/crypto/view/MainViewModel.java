@@ -139,28 +139,23 @@ final class MainViewModel {
     /// Takes over settings. A method, key derivation or hash algorithm that does not exist here is replaced by the
     /// first one.
     void applySettings(final Settings settings) {
-        this.updating = true;
-        try {
+        changeTogether(() -> {
             this.compress.set(settings.compress());
             this.compressionLevel.set(settings.compressionLevel());
-            this.keyDerivation.set(this.keyDerivations.contains(settings.keyDerivation()) ? settings.keyDerivation()
-                    : this.keyDerivations.getFirst());
-            this.iterations.set(ITERATIONS.contains(settings.iterations()) ? settings.iterations()
-                    : Settings.DEFAULTS.iterations());
+            this.keyDerivation.set(
+                    wantedOr(this.keyDerivations, settings.keyDerivation(), this.keyDerivations.getFirst()));
+            this.iterations.set(wantedOr(ITERATIONS, settings.iterations(), Settings.DEFAULTS.iterations()));
             this.freshIv.set(settings.freshIv());
             this.format.set(settings.format());
             this.detailsShown.set(settings.details());
-            this.hash.set(this.hashes.contains(settings.hash()) ? settings.hash() : this.hashes.getFirst());
+            this.hash.set(wantedOr(this.hashes, settings.hash(), this.hashes.getFirst()));
             final var stored = this.methods.stream()
                     .filter(candidate -> candidate.transformation().equals(settings.transformation()))
                     .findFirst().orElse(this.methods.getFirst());
             this.algorithm.set(stored.algorithm());
             this.wantedKeySize = settings.keySize();
             updateChoices(stored.mode(), stored.padding());
-        } finally {
-            this.updating = false;
-        }
-        submit();
+        });
     }
 
     /// Returns the settings to store.
@@ -191,9 +186,14 @@ final class MainViewModel {
         if (this.updating || this.algorithm.get() == null || this.mode.get() == null || this.padding.get() == null) {
             return;
         }
+        changeTogether(() -> updateChoices(this.mode.get(), this.padding.get()));
+    }
+
+    /// Changes several inputs, but runs the pipeline only once, after the last change.
+    private void changeTogether(final Runnable changes) {
         this.updating = true;
         try {
-            updateChoices(this.mode.get(), this.padding.get());
+            changes.run();
         } finally {
             this.updating = false;
         }
@@ -213,12 +213,17 @@ final class MainViewModel {
         choose(this.keySizes, this.keySize, selected.keySizes(), keySizeFor(selected.keySizes()));
 
         if (!selected.equals(this.method.get())) {
-            this.method.set(selected);
-            this.iv = randomBytes(selected.ivLength());
-            final var saltLength = selected.isPasswordBased() ? selected.saltLength() : SALT_LENGTH;
-            if (this.saltBytes.length != saltLength) {
-                this.saltBytes = randomBytes(saltLength);
-            }
+            useMethod(selected);
+        }
+    }
+
+    /// Changes the method and makes the initialization vector and the salt it needs.
+    private void useMethod(final CipherMethod selected) {
+        this.method.set(selected);
+        this.iv = randomBytes(selected.ivLength());
+        final var saltLength = selected.isPasswordBased() ? selected.saltLength() : SALT_LENGTH;
+        if (this.saltBytes.length != saltLength) {
+            this.saltBytes = randomBytes(saltLength);
         }
     }
 
@@ -241,38 +246,51 @@ final class MainViewModel {
         if (!choices.equals(available)) {
             choices.setAll(available);
         }
-        value.setValue(available.contains(wanted) ? wanted : available.isEmpty() ? null : available.getFirst());
+        final T fallback = available.isEmpty() ? null : available.getFirst();
+        value.setValue(wantedOr(available, wanted, fallback));
+    }
+
+    private static <T> T wantedOr(final List<T> available, final T wanted, final T fallback) {
+        return available.contains(wanted) ? wanted : fallback;
     }
 
     /// Runs the pipeline with the current inputs.
     private void submit() {
-        if (this.updating || this.method.get() == null || !isComplete()) {
+        if (this.updating || !isComplete()) {
             return;
         }
         final var decryption = this.samePassword.get() ? this.password.get() : this.decryptionPassword.get();
         if (this.password.get().isEmpty() || decryption.isEmpty()) {
-            this.pending.set(null);
-            this.current = null;
-            this.busy.set(false);
-            this.error.set(Messages.format("error.passwordMissing"));
+            reportMissingPassword();
             return;
         }
         if (this.freshIv.get()) {
             this.iv = randomBytes(this.method.get().ivLength());
         }
         this.salt.set(DataFormat.HEX.format(this.saltBytes));
-        final var size = this.keySize.get();
-        final var request = new Request(this.text.get(), this.compress.get() ? this.compressionLevel.get() : 0,
-                this.method.get(), size == null ? 0 : size, this.keyDerivation.get(), this.iterations.get(),
-                this.saltBytes, this.iv, this.password.get(), decryption);
+        final var request = createRequest(decryption);
         this.current = request;
         this.busy.set(true);
         this.pending.set(request);
         this.worker.execute(this::runPending);
     }
 
+    private void reportMissingPassword() {
+        this.pending.set(null);
+        this.current = null;
+        this.busy.set(false);
+        this.error.set(Messages.format("error.passwordMissing"));
+    }
+
+    private Request createRequest(final String passwordToDecrypt) {
+        final var level = this.compress.get() ? this.compressionLevel.get() : 0;
+        final var size = this.keySize.get() == null ? 0 : this.keySize.get();
+        return new Request(this.text.get(), level, this.method.get(), size, this.keyDerivation.get(),
+                this.iterations.get(), this.saltBytes, this.iv, this.password.get(), passwordToDecrypt);
+    }
+
     private boolean isComplete() {
-        return this.keyDerivation.get() != null && this.iterations.get() != null
+        return this.method.get() != null && this.keyDerivation.get() != null && this.iterations.get() != null
                 && (this.keySize.get() != null || this.keySizes.isEmpty());
     }
 
@@ -293,6 +311,7 @@ final class MainViewModel {
     }
 
     /// Shows the outcome of a request. While the next one is running, that of an older one is still worth showing.
+    /// If it failed, there is a message instead of a result, which is `null`.
     private void show(final Request request, final Result finished, final String message) {
         if (this.current == null) {
             // a password was removed in the meantime, which has its own message

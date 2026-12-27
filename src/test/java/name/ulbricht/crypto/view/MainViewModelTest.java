@@ -3,6 +3,7 @@ package name.ulbricht.crypto.view;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,8 +27,11 @@ class MainViewModelTest {
 
     private static final List<CipherMethod> METHODS = CipherCatalog.discover();
 
-    private final MainViewModel viewModel = new MainViewModel(METHODS, KeyDerivation.algorithms(),
-            TextHash.algorithms(), Runnable::run, Runnable::run);
+    /// Settings that differ from the defaults in everything but the window.
+    private static final Settings OTHER_SETTINGS = new Settings(Optional.empty(), false, 3, "Blowfish/CTR/NoPadding",
+            56, "PBKDF2WithHmacSHA512", 1000, false, DataFormat.BASE64, "SHA3-256", true);
+
+    private final MainViewModel viewModel = createViewModel(METHODS, Runnable::run, Runnable::run);
 
     @Test
     void theSampleIsEncryptedFromTheStart() {
@@ -42,7 +46,11 @@ class MainViewModelTest {
         this.viewModel.textProperty().set("abc");
         assertEquals("abc", this.viewModel.resultProperty().get().decryptedText());
         assertTrue(this.viewModel.hashValueProperty().get().startsWith("ba 78 16 bf"));
+    }
 
+    @Test
+    void theHashFollowsItsAlgorithmAndTheFormat() {
+        this.viewModel.textProperty().set("abc");
         this.viewModel.hashProperty().set("MD5");
         assertTrue(this.viewModel.hashValueProperty().get().startsWith("90 01 50 98"));
         this.viewModel.formatProperty().set(DataFormat.BASE64);
@@ -50,22 +58,31 @@ class MainViewModelTest {
     }
 
     @Test
-    void choicesFollowTheAlgorithm() {
+    void anAlgorithmWithoutModesOffersOnlyTheEmptyOne() {
         this.viewModel.algorithmProperty().set("ChaCha20-Poly1305");
         assertEquals(List.of(""), this.viewModel.getModes());
         assertEquals(List.of(32), this.viewModel.getKeySizes());
+    }
 
+    @Test
+    void choicesThatTheAlgorithmDoesNotHaveAreReplaced() {
         this.viewModel.algorithmProperty().set("DES");
         assertEquals("CBC", this.viewModel.modeProperty().get());
         assertEquals(8, this.viewModel.keySizeProperty().get());
+    }
 
+    @Test
+    void theModeIsKeptIfTheNextAlgorithmHasItToo() {
+        this.viewModel.algorithmProperty().set("DES");
         this.viewModel.modeProperty().set("CTR");
         assertEquals("NoPadding", this.viewModel.paddingProperty().get());
         this.viewModel.algorithmProperty().set("AES");
-        // still possible, so it is kept
         assertEquals("CTR", this.viewModel.modeProperty().get());
         assertEquals(Outcome.ORIGINAL, this.viewModel.resultProperty().get().outcome());
+    }
 
+    @Test
+    void aPasswordBasedAlgorithmHasNoKeySizeAndItsOwnSaltLength() {
         this.viewModel.algorithmProperty().set("PBEWithMD5AndDES");
         assertNull(this.viewModel.keySizeProperty().get());
         assertEquals(8, this.viewModel.resultProperty().get().request().salt().length);
@@ -115,8 +132,7 @@ class MainViewModelTest {
     @Test
     void anErrorOfTheEncryptionIsReported() {
         final var broken = new CipherMethod("AES", "GCM", "NoPadding", List.of(5), 12, 0);
-        final var failing = new MainViewModel(List.of(broken), KeyDerivation.algorithms(), TextHash.algorithms(),
-                Runnable::run, Runnable::run);
+        final var failing = createViewModel(List.of(broken), Runnable::run, Runnable::run);
         assertNotEquals("", failing.errorProperty().get());
         assertNull(failing.resultProperty().get());
         assertFalse(failing.busyProperty().get());
@@ -126,8 +142,7 @@ class MainViewModelTest {
     void anUncheckedExceptionOfTheEncryptionIsReported() {
         // a key without any bits is an IllegalArgumentException
         final var broken = new CipherMethod("AES", "GCM", "NoPadding", List.of(0), 12, 0);
-        final var failing = new MainViewModel(List.of(broken), KeyDerivation.algorithms(), TextHash.algorithms(),
-                Runnable::run, Runnable::run);
+        final var failing = createViewModel(List.of(broken), Runnable::run, Runnable::run);
         assertNotEquals("", failing.errorProperty().get());
         assertFalse(failing.busyProperty().get());
     }
@@ -160,8 +175,7 @@ class MainViewModelTest {
     void itIsBusyUntilTheLastRequestIsFinished() {
         final var tasks = new ArrayDeque<Runnable>();
         final var results = new ArrayDeque<Runnable>();
-        final var waiting = new MainViewModel(METHODS, KeyDerivation.algorithms(), TextHash.algorithms(), tasks::add,
-                results::add);
+        final var waiting = createViewModel(METHODS, tasks::add, results::add);
         tasks.remove().run();
         // the worker takes the next text before the first result is shown
         waiting.textProperty().set("a");
@@ -176,8 +190,7 @@ class MainViewModelTest {
     @Test
     void whileTheWorkerIsBusyOnlyTheLastTextIsKept() {
         final var tasks = new ArrayDeque<Runnable>();
-        final var waiting = new MainViewModel(METHODS, KeyDerivation.algorithms(), TextHash.algorithms(), tasks::add,
-                Runnable::run);
+        final var waiting = createViewModel(METHODS, tasks::add, Runnable::run);
         waiting.textProperty().set("a");
         waiting.textProperty().set("ab");
         assertTrue(waiting.busyProperty().get());
@@ -192,15 +205,22 @@ class MainViewModelTest {
 
     @Test
     void settingsAreTakenOverAndReturned() {
-        final var settings = new Settings(Optional.empty(), false, 3, "Blowfish/CTR/NoPadding", 56,
-                "PBKDF2WithHmacSHA512", 1000, false, DataFormat.BASE64, "SHA3-256", true);
-        this.viewModel.applySettings(settings);
-        assertEquals(settings, this.viewModel.getSettings(Optional.empty()));
+        this.viewModel.applySettings(OTHER_SETTINGS);
+        assertEquals(OTHER_SETTINGS, this.viewModel.getSettings(Optional.empty()));
         assertEquals(Outcome.ORIGINAL, this.viewModel.resultProperty().get().outcome());
+    }
 
+    @Test
+    void unknownValuesInSettingsAreReplaced() {
+        this.viewModel.applySettings(OTHER_SETTINGS);
         this.viewModel.applySettings(new Settings(Optional.empty(), true, 6, "ROT13", 1, "none", 7, true,
                 DataFormat.HEX, "none", false));
         assertEquals("AES/GCM/NoPadding", this.viewModel.methodProperty().get().transformation());
         assertEquals(Settings.DEFAULTS.iterations(), this.viewModel.iterationsProperty().get());
+    }
+
+    private static MainViewModel createViewModel(final List<CipherMethod> methods, final Executor worker,
+            final Executor uiThread) {
+        return new MainViewModel(methods, KeyDerivation.algorithms(), TextHash.algorithms(), worker, uiThread);
     }
 }
